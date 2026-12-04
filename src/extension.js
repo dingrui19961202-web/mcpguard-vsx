@@ -1,0 +1,203 @@
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const vscode = require("vscode");
+const {
+  isAiConfigPath,
+  scanText,
+  stripInvisibleUnicode,
+  sanitizeMcpJsonText,
+  buildSarifReport,
+  buildMarkdownReport
+} = require("./analyzer");
+const { CHECKOUT_URL, isPro, activateLicense } = require("./license");
+
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "out", "vendor", "__pycache__"]);
+
+function toDiagnostics(findings) {
+  return findings.map((f) => {
+    const range = new vscode.Range(f.line, f.col, f.line, f.col + f.length);
+    const sev = f.severity === "error" ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning;
+    const d = new vscode.Diagnostic(range, `[${f.id}] ${f.message} — ${f.remediation}`, sev);
+    d.source = "MCPGuard";
+    d.code = f.id;
+    return d;
+  });
+}
+
+function collectAiFiles(rootDir, out = []) {
+  let entries;
+  try {
+    entries = fs.readdirSync(rootDir, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const ent of entries) {
+    if (SKIP_DIRS.has(ent.name)) continue;
+    const full = path.join(rootDir, ent.name);
+    if (ent.isDirectory()) {
+      collectAiFiles(full, out);
+    } else if (ent.isFile() && isAiConfigPath(full)) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+async function promptProUpgrade(context, featureName) {
+  const choice = await vscode.window.showInformationMessage(
+    `MCPGuard Pro unlocks ${featureName} (included in TableSnap Studio All-Access Pass — $29.99 one-time).`,
+    "Get Pro License",
+    "Enter License Key"
+  );
+  if (choice === "Get Pro License") {
+    vscode.env.openExternal(vscode.Uri.parse(CHECKOUT_URL));
+  } else if (choice === "Enter License Key") {
+    await runActivateLicense(context);
+  }
+}
+
+async function runActivateLicense(context) {
+  const key = await vscode.window.showInputBox({
+    title: "MCPGuard — Activate Pro License Key",
+    prompt: "Paste your TableSnap Studio license key",
+    ignoreFocusOut: true
+  });
+  if (!key) return;
+  const res = await activateLicense(context, key);
+  if (res.active) {
+    vscode.window.showInformationMessage("MCPGuard Pro activated! Full workspace SARIF/Markdown audit & mcp.json sanitizer unlocked.");
+  } else {
+    vscode.window.showErrorMessage(`License activation failed: ${res.error}`);
+  }
+}
+
+function activate(context) {
+  const diagnostics = vscode.languages.createDiagnosticCollection("mcpguard");
+  const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 95);
+  statusBar.command = "mcpguard.scanActiveFile";
+  statusBar.text = "$(shield) MCPGuard";
+  statusBar.tooltip = "MCPGuard — Click to scan active AI/MCP file for prompt injection & secrets";
+  statusBar.show();
+
+  context.subscriptions.push(diagnostics, statusBar);
+
+  function evaluateDoc(doc, force = false) {
+    if (!doc || doc.uri.scheme !== "file") return [];
+    if (!force && !isAiConfigPath(doc.fileName)) {
+      statusBar.text = "$(shield) MCPGuard";
+      return [];
+    }
+    const findings = scanText(doc.getText(), doc.fileName);
+    diagnostics.set(doc.uri, toDiagnostics(findings));
+    if (findings.length === 0) {
+      statusBar.text = "$(shield) MCPGuard: Clean";
+      statusBar.backgroundColor = undefined;
+    } else {
+      const errs = findings.filter((f) => f.severity === "error").length;
+      statusBar.text = `$(warning) MCPGuard: ${findings.length} risk${findings.length === 1 ? "" : "s"}`;
+      statusBar.backgroundColor = errs > 0 ? new vscode.ThemeColor("statusBarItem.errorBackground") : new vscode.ThemeColor("statusBarItem.warningBackground");
+    }
+    return findings;
+  }
+
+  context.subscriptions.push(
+    vscode.workspace.onDidOpenTextDocument((doc) => evaluateDoc(doc)),
+    vscode.workspace.onDidSaveTextDocument((doc) => evaluateDoc(doc)),
+    vscode.workspace.onDidChangeTextDocument((e) => evaluateDoc(e.document)),
+    vscode.window.onDidChangeActiveTextEditor((ed) => {
+      if (ed) evaluateDoc(ed.document);
+    })
+  );
+
+  if (vscode.window.activeTextEditor) {
+    evaluateDoc(vscode.window.activeTextEditor.document);
+  }
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("mcpguard.scanActiveFile", () => {
+      const ed = vscode.window.activeTextEditor;
+      if (!ed) return vscode.window.showWarningMessage("Open an AI rules or MCP config file first.");
+      const findings = evaluateDoc(ed.document, true);
+      if (findings.length === 0) {
+        vscode.window.showInformationMessage("MCPGuard: 0 security issues found in active file.");
+      } else {
+        vscode.window.showWarningMessage(`MCPGuard found ${findings.length} AI/MCP security issue(s). Check the Problems panel.`);
+      }
+    }),
+
+    vscode.commands.registerCommand("mcpguard.stripInvisibleUnicode", async () => {
+      const ed = vscode.window.activeTextEditor;
+      if (!ed) return vscode.window.showWarningMessage("Open a file first.");
+      const raw = ed.document.getText();
+      const { cleaned, removed } = stripInvisibleUnicode(raw);
+      if (removed === 0) {
+        return vscode.window.showInformationMessage("MCPGuard: No hidden Trojan Source or zero-width characters found.");
+      }
+      const fullRange = new vscode.Range(
+        ed.document.positionAt(0),
+        ed.document.positionAt(raw.length)
+      );
+      await ed.edit((eb) => eb.replace(fullRange, cleaned));
+      evaluateDoc(ed.document, true);
+      vscode.window.showInformationMessage(`MCPGuard stripped ${removed} hidden Unicode control character(s).`);
+    }),
+
+    vscode.commands.registerCommand("mcpguard.sanitizeMcpConfig", async (uri) => {
+      if (!isPro(context)) {
+        return promptProUpgrade(context, "1-Click mcp.json Secret-to-${env:...} Auto-Sanitization");
+      }
+      const targetUri = uri || (vscode.window.activeTextEditor && vscode.window.activeTextEditor.document.uri);
+      if (!targetUri) return vscode.window.showWarningMessage("Select or open an mcp.json file first.");
+      try {
+        const raw = fs.readFileSync(targetUri.fsPath, "utf8");
+        const { sanitizedJson, replacedCount, envTemplate } = sanitizeMcpJsonText(raw);
+        if (replacedCount === 0) {
+          return vscode.window.showInformationMessage("MCPGuard: No hardcoded secrets found in mcp.json env blocks.");
+        }
+        fs.writeFileSync(targetUri.fsPath, sanitizedJson, "utf8");
+        const doc = await vscode.workspace.openTextDocument(targetUri);
+        await vscode.window.showTextDocument(doc);
+        evaluateDoc(doc, true);
+        vscode.window.showInformationMessage(`MCPGuard sanitized ${replacedCount} hardcoded secret(s) to \${env:...} references.`);
+        if (envTemplate) {
+          const tplDoc = await vscode.workspace.openTextDocument({ content: `# Required MCP environment variables\n${envTemplate}\n`, language: "dotenv" });
+          await vscode.window.showTextDocument(tplDoc, { viewColumn: vscode.ViewColumn.Beside });
+        }
+      } catch (err) {
+        vscode.window.showErrorMessage(`MCPGuard sanitize failed: ${err.message}`);
+      }
+    }),
+
+    vscode.commands.registerCommand("mcpguard.auditWorkspace", async () => {
+      if (!isPro(context)) {
+        return promptProUpgrade(context, "Full Workspace AI/MCP Audit & SARIF/Markdown CI Export");
+      }
+      const folders = vscode.workspace.workspaceFolders;
+      if (!folders || folders.length === 0) return vscode.window.showWarningMessage("Open a workspace folder first.");
+      const root = folders[0].uri.fsPath;
+      const files = collectAiFiles(root);
+      const results = files.map((f) => {
+        const txt = fs.readFileSync(f, "utf8");
+        const findings = scanText(txt, f);
+        diagnostics.set(vscode.Uri.file(f), toDiagnostics(findings));
+        return { relativePath: path.relative(root, f), findings };
+      });
+      const total = results.reduce((acc, r) => acc + r.findings.length, 0);
+      const mdPath = path.join(root, "mcpguard-audit-report.md");
+      const sarifPath = path.join(root, "mcpguard-audit.sarif.json");
+      fs.writeFileSync(mdPath, buildMarkdownReport(results), "utf8");
+      fs.writeFileSync(sarifPath, JSON.stringify(buildSarifReport(results), null, 2), "utf8");
+      const doc = await vscode.workspace.openTextDocument(mdPath);
+      await vscode.window.showTextDocument(doc);
+      vscode.window.showInformationMessage(`MCPGuard audited ${files.length} AI/MCP file(s): ${total} finding(s). Exported Markdown & SARIF reports.`);
+    }),
+
+    vscode.commands.registerCommand("mcpguard.activateLicense", () => runActivateLicense(context))
+  );
+}
+
+function deactivate() {}
+
+module.exports = { activate, deactivate };

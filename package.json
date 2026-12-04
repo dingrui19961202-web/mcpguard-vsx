@@ -1,0 +1,91 @@
+{
+  "name": "mcpguard-ai-security",
+  "displayName": "MCPGuard — AI Agent, MCP & .cursorrules Security Scanner",
+  "description": "100% local real-time security linter for mcp.json, .cursorrules, CLAUDE.md, AGENTS.md & SKILL.md: blocks prompt injection, Trojan Source hidden Unicode, covert .env exfiltration, hardcoded MCP secrets & unpinned npx supply-chain risks.",
+  "version": "1.0.0",
+  "publisher": "tablesnap-studio",
+  "license": "MIT",
+  "icon": "icons/icon128.png",
+  "homepage": "https://tablesnappro.xyz/mcpguard.html",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dingrui19961202-web/mcpguard-vsx"
+  },
+  "bugs": {
+    "url": "https://github.com/dingrui19961202-web/mcpguard-vsx/issues"
+  },
+  "keywords": [
+    "mcp",
+    "cursorrules",
+    "ai security",
+    "prompt injection",
+    "claude",
+    "agent",
+    "windsurf",
+    "trojan source",
+    "security",
+    "sarif"
+  ],
+  "categories": [
+    "Linters",
+    "AI",
+    "Other"
+  ],
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./src/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "mcpguard.scanActiveFile",
+        "title": "MCPGuard: Scan Active AI / MCP File"
+      },
+      {
+        "command": "mcpguard.stripInvisibleUnicode",
+        "title": "MCPGuard: Strip Hidden Trojan Source / Zero-Width Characters"
+      },
+      {
+        "command": "mcpguard.auditWorkspace",
+        "title": "MCPGuard: Full Workspace AI/MCP Security Audit & Export (Pro)"
+      },
+      {
+        "command": "mcpguard.sanitizeMcpConfig",
+        "title": "MCPGuard: Convert Hardcoded mcp.json Secrets to ${env:...} (Pro)"
+      },
+      {
+        "command": "mcpguard.activateLicense",
+        "title": "MCPGuard: Activate Pro License Key"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "mcpguard.auditWorkspace",
+          "group": "navigation@94"
+        },
+        {
+          "command": "mcpguard.sanitizeMcpConfig",
+          "when": "resourceFilename =~ /(mcp|claude_desktop_config).*\\.json$/i",
+          "group": "navigation@95"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "mcpguard.scanActiveFile",
+          "group": "9_cutcopypaste@93"
+        },
+        {
+          "command": "mcpguard.stripInvisibleUnicode",
+          "group": "9_cutcopypaste@94"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node tests/test_mcpguard.js"
+  }
+}
