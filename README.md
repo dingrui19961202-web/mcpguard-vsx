@@ -23,7 +23,7 @@ Zero telemetry. Zero cloud uploads. Instant inline Diagnostics in the Problems p
 ## Free vs Pro
 
 - **Free Forever:** Real-time inline diagnostics on `.cursorrules`, `.cursor/rules/*.mdc`, `CLAUDE.md`, `AGENTS.md`, `SKILL.md`, `.windsurfrules`, `copilot-instructions.md`, `mcp.json`, and `claude_desktop_config.json`, live status-bar security badge, and 1-click hidden Unicode stripper.
-- **Pro (`TableSnap Studio All-Access Pass` — `$29.99` one-time):** Full workspace AI/MCP audit with **SARIF 2.1.0** (GitHub Code Scanning compatible) & Markdown CI report export + 1-click `mcp.json` hardcoded-secret-to-`${env:VAR_NAME}` auto-sanitizer.
+- **Pro (`TableSnap Studio All-Access Pass` — `~~$29.99~~ **$9.99 Early-Bird Lifetime** (all 9 tools, 5 devices)` one-time):** Full workspace AI/MCP audit with **SARIF 2.1.0** (GitHub Code Scanning compatible) & Markdown CI report export + 1-click `mcp.json` hardcoded-secret-to-`${env:VAR_NAME}` auto-sanitizer.
 
 ## Links
 

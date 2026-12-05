@@ -47,11 +47,11 @@ function collectAiFiles(rootDir, out = []) {
 
 async function promptProUpgrade(context, featureName) {
   const choice = await vscode.window.showInformationMessage(
-    `MCPGuard Pro unlocks ${featureName} (included in TableSnap Studio All-Access Pass — $29.99 one-time).`,
-    "Get Pro License",
+    `MCPGuard Pro unlocks ${featureName} — Early-bird $9.99 lifetime (67% off $29.99, includes all 9 TableSnap Studio tools on 5 devices).`,
+    "Unlock All 9 Tools ($9.99)",
     "Enter License Key"
   );
-  if (choice === "Get Pro License") {
+  if (choice === "Unlock All 9 Tools ($9.99)") {
     vscode.env.openExternal(vscode.Uri.parse(CHECKOUT_URL));
   } else if (choice === "Enter License Key") {
     await runActivateLicense(context);
@@ -122,6 +122,13 @@ function activate(context) {
       const findings = evaluateDoc(ed.document, true);
       if (findings.length === 0) {
         vscode.window.showInformationMessage("MCPGuard: 0 security issues found in active file.");
+      } else if (!isPro(context)) {
+        vscode.window.showWarningMessage(
+          `MCPGuard found ${findings.length} AI/MCP security issue(s). Check the Problems panel.`,
+          "Auto-Sanitize & Full Repo SARIF Audit ($9.99)"
+        ).then((pick) => {
+          if (pick) vscode.env.openExternal(vscode.Uri.parse(CHECKOUT_URL));
+        });
       } else {
         vscode.window.showWarningMessage(`MCPGuard found ${findings.length} AI/MCP security issue(s). Check the Problems panel.`);
       }
