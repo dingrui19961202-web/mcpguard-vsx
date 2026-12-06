@@ -76,9 +76,9 @@ async function runActivateLicense(context) {
 function activate(context) {
   const diagnostics = vscode.languages.createDiagnosticCollection("mcpguard");
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 95);
-  statusBar.command = "mcpguard.scanActiveFile";
+  statusBar.command = "mcpguard.openMenu";
   statusBar.text = "$(shield) MCPGuard";
-  statusBar.tooltip = "MCPGuard — Click to scan active AI/MCP file for prompt injection & secrets";
+  statusBar.tooltip = "MCPGuard — Click for AI/MCP security scan, repo SARIF audit & mcp.json sanitizer";
   statusBar.show();
 
   context.subscriptions.push(diagnostics, statusBar);
@@ -116,6 +116,24 @@ function activate(context) {
   }
 
   context.subscriptions.push(
+    vscode.commands.registerCommand("mcpguard.openMenu", async () => {
+      const pro = isPro(context);
+      const items = [
+        { label: "$(search) Scan Active File for Prompt Injection & Secrets", cmd: "mcpguard.scanActiveFile" },
+        { label: "$(shield) Strip Hidden Trojan Source / Zero-Width Unicode", cmd: "mcpguard.stripInvisibleUnicode" },
+        { label: `$(checklist) Full Repo AI/MCP Security Audit + SARIF/MD Export${pro ? "" : " (Pro)"}`, cmd: "mcpguard.auditWorkspace" },
+        { label: `$(wand) 1-Click Sanitize Hardcoded mcp.json Secrets -> \${env:...}${pro ? "" : " (Pro)"}`, cmd: "mcpguard.sanitizeMcpConfig" }
+      ];
+      if (!pro) {
+        items.push({ label: "$(sparkle) Unlock All 9 Studio Tools — $9.99 Lifetime (67% Off)", url: CHECKOUT_URL });
+        items.push({ label: "$(key) Activate Pro License Key", cmd: "mcpguard.activateLicense" });
+      }
+      const pick = await vscode.window.showQuickPick(items, { placeHolder: "MCPGuard — AI Agent, MCP & .cursorrules Security" });
+      if (!pick) return;
+      if (pick.url) vscode.env.openExternal(vscode.Uri.parse(pick.url));
+      else if (pick.cmd) vscode.commands.executeCommand(pick.cmd);
+    }),
+
     vscode.commands.registerCommand("mcpguard.scanActiveFile", () => {
       const ed = vscode.window.activeTextEditor;
       if (!ed) return vscode.window.showWarningMessage("Open an AI rules or MCP config file first.");
