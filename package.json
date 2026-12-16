@@ -1,8 +1,8 @@
 {
   "name": "mcpguard-ai-security",
   "displayName": "MCPGuard \u2014 AI Agent, MCP & .cursorrules Security Scanner",
-  "description": "100% local real-time security linter for mcp.json, .cursorrules, CLAUDE.md, AGENTS.md & SKILL.md: blocks prompt injection, Trojan Source hidden Unicode, covert .env exfiltration, hardcoded MCP secrets & unpinned npx supply-chain risks.",
-  "version": "1.2.0",
+  "description": "Featured in awesome-ai-security-tools. 100% local real-time security linter for mcp.json, .cursorrules, CLAUDE.md, AGENTS.md & SKILL.md: blocks prompt injection, Trojan Source hidden Unicode, hardcoded MCP secrets, unpinned npx supply-chain risks + CI gate.",
+  "version": "1.3.0",
   "publisher": "tablesnap-studio",
   "license": "MIT",
   "icon": "icons/icon128.png",
@@ -55,6 +55,10 @@
       {
         "command": "mcpguard.sanitizeMcpConfig",
         "title": "MCPGuard: Convert Hardcoded mcp.json Secrets to ${env:...} (Pro)"
+      },
+      {
+        "command": "mcpguard.generateCiWorkflow",
+        "title": "MCPGuard: Generate GitHub Actions AI/MCP Security CI Gate (Pro)"
       },
       {
         "command": "mcpguard.activateLicense",

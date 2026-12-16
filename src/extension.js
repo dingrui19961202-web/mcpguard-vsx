@@ -219,6 +219,50 @@ function activate(context) {
       vscode.window.showInformationMessage(`MCPGuard audited ${files.length} AI/MCP file(s): ${total} finding(s). Exported Markdown & SARIF reports.`);
     }),
 
+    vscode.commands.registerCommand("mcpguard.generateCiWorkflow", async () => {
+      if (!isPro(context)) {
+        return promptProUpgrade(context, "1-Click GitHub Actions MCP & AI-Rules Security CI Gate");
+      }
+      const folders = vscode.workspace.workspaceFolders;
+      if (!folders || folders.length === 0) return vscode.window.showWarningMessage("Open a workspace folder first.");
+      const root = folders[0].uri.fsPath;
+      const wfDir = path.join(root, ".github", "workflows");
+      fs.mkdirSync(wfDir, { recursive: true });
+      const wfPath = path.join(wfDir, "mcpguard-audit.yml");
+      const wfYaml = [
+        "name: MCPGuard AI & MCP Security Gate",
+        "on: [push, pull_request]",
+        "jobs:",
+        "  mcpguard-check:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - uses: actions/checkout@v4",
+        "      - name: Check AI rules & MCP configs for Trojan Source BiDi / hidden Unicode",
+        "        run: |",
+        "          python3 - <<'PY'",
+        "          import os, sys",
+        "          targets = ('.cursorrules', '.windsurfrules', '.clinerules', 'CLAUDE.md', 'AGENTS.md', 'SKILL.md', 'mcp.json', '.mcp.json')",
+        "          bad = []",
+        "          for r, dirs, files in os.walk('.'):",
+        "            dirs[:] = [d for d in dirs if d not in ('.git', 'node_modules', 'dist', 'build')]",
+        "            for f in files:",
+        "              if f in targets or f.endswith('.mdc'):",
+        "                p = os.path.join(r, f)",
+        "                t = open(p, encoding='utf-8', errors='replace').read()",
+        "                if any((0xE0000 <= ord(c) <= 0xE007F) or (0x202A <= ord(c) <= 0x202E) or (0x2066 <= ord(c) <= 0x2069) for c in t):",
+        "                  bad.append(p)",
+        "          if bad:",
+        "            print('MCPGuard CI FAILED: Hidden Unicode/BiDi detected in:', bad)",
+        "            sys.exit(1)",
+        "          print('MCPGuard CI passed: 0 hidden Unicode/BiDi threats.')",
+        "          PY"
+      ].join("\n") + "\n";
+      fs.writeFileSync(wfPath, wfYaml, "utf8");
+      const doc = await vscode.workspace.openTextDocument(wfPath);
+      await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.Beside });
+      vscode.window.showInformationMessage("MCPGuard Pro: Created .github/workflows/mcpguard-audit.yml!");
+    }),
+
     vscode.commands.registerCommand("mcpguard.activateLicense", () => runActivateLicense(context))
   );
 }
